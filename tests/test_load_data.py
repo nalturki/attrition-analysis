@@ -48,3 +48,31 @@ def test_department_names_keep_their_capitalization():
     df = make_employees(["Yes", "No"])
     cleaned = clean_employee_data(df)
     assert list(cleaned["department"]) == ["HR", "HR"]
+
+
+def test_missing_required_column_is_reported():
+    df = make_employees(["Yes", "No"]).drop(columns=["overtime"])
+    with pytest.raises(ValueError, match="overtime"):
+        clean_employee_data(df)
+
+
+def test_blanks_are_filled_with_documented_defaults():
+    df = make_employees(["Yes", "No", "No"])
+    df["monthly_income"] = [1000, None, 5000]
+    df.loc[0, "department"] = None
+    df.loc[0, "overtime"] = None
+    df.loc[0, "travel_frequency"] = None
+    df.loc[0, "job_satisfaction"] = None
+    cleaned = clean_employee_data(df)
+    assert cleaned.loc[0, "department"] == "Unknown"
+    assert cleaned.loc[0, "overtime"] == "No"
+    assert cleaned.loc[0, "travel_frequency"] == "Rarely"
+    assert cleaned.loc[0, "job_satisfaction"] == 3
+    assert cleaned.loc[1, "monthly_income"] == 3000  # median of 1000 and 5000
+
+
+def test_cleaning_does_not_change_the_original_data():
+    df = make_employees([" yes", "NO"])
+    before = df.copy()
+    clean_employee_data(df)
+    pd.testing.assert_frame_equal(df, before)
