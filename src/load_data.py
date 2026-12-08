@@ -12,6 +12,19 @@ REQUIRED_COLUMNS = [
     "attrition",
 ]
 
+# Spellings of the attrition column that we accept, after trimming spaces and
+# capitalizing (so "yes", " YES " and "Yes" all become "Yes").
+ATTRITION_VALUES = {
+    "Yes": "Yes",
+    "Y": "Yes",
+    "True": "Yes",
+    "1": "Yes",
+    "No": "No",
+    "N": "No",
+    "False": "No",
+    "0": "No",
+}
+
 
 def load_employee_data(path: str) -> pd.DataFrame:
     df = pd.read_csv(path)
@@ -25,9 +38,20 @@ def clean_employee_data(df: pd.DataFrame) -> pd.DataFrame:
 
     cleaned = df.copy()
     cleaned["department"] = cleaned["department"].fillna("Unknown").str.strip()
-    cleaned["overtime"] = cleaned["overtime"].fillna("No").str.strip()
-    cleaned["travel_frequency"] = cleaned["travel_frequency"].fillna("Rarely").str.strip()
-    cleaned["attrition"] = cleaned["attrition"].astype(str).str.strip().str.title()
+    # .str.title() makes "yes", "YES" and "Yes" one group instead of three.
+    # (Department is not title-cased, so names like "HR" and "IT" stay as they are.)
+    cleaned["overtime"] = cleaned["overtime"].fillna("No").str.strip().str.title()
+    cleaned["travel_frequency"] = cleaned["travel_frequency"].fillna("Rarely").str.strip().str.title()
+
+    # Turn common spellings into "Yes"/"No". Anything else (including blanks) is
+    # reported as an error instead of being silently counted as "stayed".
+    attrition_text = cleaned["attrition"].astype("string").str.strip().str.title()
+    cleaned["attrition"] = attrition_text.map(ATTRITION_VALUES)
+    unrecognized = cleaned["attrition"].isna()
+    if unrecognized.any():
+        bad_ids = cleaned.loc[unrecognized, "employee_id"].tolist()
+        raise ValueError(f"Missing or unrecognized attrition value for employee_id(s): {bad_ids}")
+
     cleaned["job_satisfaction"] = cleaned["job_satisfaction"].fillna(3)
     cleaned["monthly_income"] = cleaned["monthly_income"].fillna(cleaned["monthly_income"].median())
     return cleaned
